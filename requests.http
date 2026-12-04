@@ -1,0 +1,42 @@
+@baseUrl = http://localhost:3000
+
+### 1. Відкрити клієнт Socket.IO у браузері
+# http://localhost:3000/client.html
+# Відкрийте дві вкладки: /client.html?tab=A та /client.html?tab=B
+
+### 2. Відвантаження партії — подія batchDispatched у кімнату shipment_<batchId>
+# Клієнт має бути підписаний на shipment_batch-2026-06
+POST {{baseUrl}}/notifications/dispatch
+Content-Type: application/json
+
+{
+  "batchId": "batch-2026-06",
+  "status": "DISPATCHED",
+  "destination": "м. Львів, вул. Городоцька, 148",
+  "truck": "AA 1234 BB"
+}
+
+### 3. Відвантаження без активних підписників — recipients = 0
+POST {{baseUrl}}/notifications/dispatch
+Content-Type: application/json
+
+{
+  "batchId": "batch-empty-room",
+  "status": "DISPATCHED"
+}
+
+### 4. Некоректне тіло — 400 Bad Request
+POST {{baseUrl}}/notifications/dispatch
+Content-Type: application/json
+
+{
+  "batchId": "",
+  "unknownField": true
+}
+
+### 5. SSE-потік (REST Client утримує з'єднання)
+GET {{baseUrl}}/notifications/events/stream
+Accept: text/event-stream
+
+### 6. Публічний каталог матеріалів (з ПР №9)
+GET {{baseUrl}}/materials

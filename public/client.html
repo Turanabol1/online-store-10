@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Диспетчерська відвантажень — Будівельні матеріали</title>
+<style>
+  :root { color-scheme: light; --ink:#101828; --muted:#667085; --line:#e1e5ea; --blue:#1f6feb; --green:#12805c; --red:#b42318; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:"Segoe UI",Arial,sans-serif; background:#eef1f5; color:var(--ink); }
+  header { background:#0f172a; color:#e6edf7; padding:18px 28px; display:flex; align-items:center; justify-content:space-between; gap:18px; flex-wrap:wrap; }
+  header h1 { margin:0 0 3px; font-size:19px; letter-spacing:-.2px; }
+  header p { margin:0; color:#94a3b8; font-size:12.5px; }
+  .status { display:flex; align-items:center; gap:9px; font-size:12.5px; background:#16213a; border:1px solid #26344f; padding:8px 12px; border-radius:999px; }
+  .dot { width:9px; height:9px; border-radius:50%; background:#f79009; box-shadow:0 0 0 3px rgba(247,144,9,.18); }
+  .dot.on { background:#12b76a; box-shadow:0 0 0 3px rgba(18,183,106,.2); }
+  main { padding:22px 26px 30px; display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:17px 18px; box-shadow:0 1px 2px rgba(16,24,40,.05); }
+  .card h2 { margin:0 0 3px; font-size:15px; }
+  .hint { margin:0 0 13px; color:var(--muted); font-size:12.5px; line-height:1.45; }
+  .row { display:flex; gap:8px; }
+  input { flex:1; min-width:0; padding:10px 12px; border:1px solid #cfd6df; border-radius:8px; font:13px "Segoe UI",Arial,sans-serif; color:var(--ink); }
+  input:focus { outline:2px solid #bcd3ff; border-color:var(--blue); }
+  button { border:0; border-radius:8px; padding:10px 14px; font:600 12.5px "Segoe UI",Arial,sans-serif; cursor:pointer; color:#fff; background:var(--blue); white-space:nowrap; }
+  button:hover { filter:brightness(.95); }
+  button.green { background:var(--green); }
+  button.red { background:var(--red); }
+  button.ghost { background:#fff; color:#344054; border:1px solid #cfd6df; }
+  .log { list-style:none; margin:14px 0 0; padding:0; max-height:290px; overflow:auto; border-top:1px solid #eef1f5; }
+  .log li { padding:9px 2px; border-bottom:1px solid #eef1f5; font-size:12.5px; line-height:1.45; display:flex; gap:9px; }
+  .log li:last-child { border-bottom:0; }
+  .time { color:#98a2b3; font:11px ui-monospace,Consolas,monospace; flex:0 0 auto; padding-top:1px; }
+  .tag { flex:0 0 auto; font:700 10px ui-monospace,Consolas,monospace; letter-spacing:.4px; padding:2px 6px; border-radius:4px; height:18px; }
+  .tag.alert { background:#eef4ff; color:#1f4fbf; }
+  .tag.room { background:#e6f6ee; color:#0b6b45; }
+  .tag.sse { background:#f4ecff; color:#6941c6; }
+  .tag.sys { background:#f2f4f7; color:#475467; }
+  .empty { color:#98a2b3; font-size:12.5px; padding:12px 2px; }
+  .chips { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
+  .chip { background:#f2f4f7; border-radius:999px; padding:5px 10px; font-size:11.5px; color:#475467; }
+  .chip b { color:var(--ink); }
+  footer { padding:0 26px 26px; color:#98a2b3; font-size:11.5px; }
+  .wide { grid-column:1 / -1; }
+  @media (max-width: 900px) { main { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Диспетчерська відвантажень · Будівельні матеріали</h1>
+    <p>Socket.IO + SSE · варіант 6 · кімната <span style="color:#c7d2fe">shipment_&lt;batchId&gt;</span> · подія <span style="color:#c7d2fe">batchDispatched</span></p>
+  </div>
+  <div class="status"><span class="dot" id="dot"></span><span id="statusText">Підключення…</span><span id="socketId" style="color:#94a3b8"></span></div>
+</header>
+
+<main>
+  <section class="card">
+    <h2>1. Глобальні події (broadcast)</h2>
+    <p class="hint">Повідомлення отримують усі відкриті вкладки. Натисніть <b>Ping</b>, щоб перевірити адресну відповідь <span class="time">pong</span>.</p>
+    <div class="row" style="margin-bottom:8px">
+      <input id="broadcastInput" placeholder="Текст для всіх клієнтів" value="Відвантаження партії розпочато" />
+      <button id="broadcastBtn">Надіслати</button>
+      <button class="ghost" id="pingBtn">Ping</button>
+    </div>
+    <ul class="log" id="globalLog"><li class="empty">Тут з'являться globalAlert і pong.</li></ul>
+  </section>
+
+  <section class="card">
+    <h2>2. Кімната партії (Rooms)</h2>
+    <p class="hint">Подію <span class="time">batchDispatched</span> бачать лише підписники кімнати. REST-тригер імітує дію постачальника.</p>
+    <div class="row" style="margin-bottom:8px">
+      <input id="roomInput" value="shipment_batch-2026-06" />
+      <button class="green" id="joinBtn">Приєднатися</button>
+      <button class="ghost" id="leaveBtn">Вийти</button>
+    </div>
+    <div class="row">
+      <input id="truckInput" value="AA 1234 BB" title="Номер вантажівки" />
+      <button id="dispatchBtn">Відвантажити партію</button>
+    </div>
+    <ul class="log" id="roomLog"><li class="empty">Приєднайтеся до кімнати, щоб отримувати адресні події.</li></ul>
+  </section>
+
+  <section class="card wide">
+    <h2>3. Server-Sent Events — системний потік</h2>
+    <p class="hint">Ендпоінт <span class="time">GET /notifications/events/stream</span> надсилає оновлення кожні 5 секунд через <span class="time">text/event-stream</span>.</p>
+    <div class="chips">
+      <span class="chip">Активних сокетів: <b id="connections">0</b></span>
+      <span class="chip">Відвантажено партій: <b id="dispatched">0</b></span>
+      <span class="chip">Uptime: <b id="uptime">0</b> с</span>
+      <span class="chip">Останній SSE: <b id="lastSse">—</b></span>
+    </div>
+    <ul class="log" id="sseLog" style="max-height:190px"><li class="empty">Очікування першої події SSE…</li></ul>
+  </section>
+</main>
+<footer>Практична робота № 10 · рівні 1–2 · NestJS 12 / Socket.IO 4 / RxJS</footer>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+  const tab = new URLSearchParams(location.search).get('tab') || 'A';
+  const socket = io();
+  const $ = (id) => document.getElementById(id);
+
+  const now = () => new Date().toLocaleTimeString('uk-UA', { hour12: false });
+  const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  function addLog(listId, tag, tagClass, text) {
+    const list = $(listId);
+    const empty = list.querySelector('.empty');
+    if (empty) empty.remove();
+    const li = document.createElement('li');
+    li.innerHTML = `<span class="time">${now()}</span><span class="tag ${tagClass}">${escapeHtml(tag)}</span><span>${text}</span>`;
+    list.prepend(li);
+    while (list.children.length > 40) list.lastElementChild.remove();
+  }
+
+  socket.on('connect', () => {
+    $('dot').classList.add('on');
+    $('statusText').textContent = 'Підключено';
+    $('socketId').textContent = `· ${socket.id} · вкладка ${tab}`;
+    addLog('globalLog', 'SYS', 'sys', `Відкрито з'єднання, socket.id = <b>${escapeHtml(socket.id)}</b>`);
+  });
+
+  socket.on('disconnect', () => {
+    $('dot').classList.remove('on');
+    $('statusText').textContent = 'Відключено';
+    addLog('globalLog', 'SYS', 'sys', 'З\'єднання закрито');
+  });
+
+  socket.on('pong', (data) => {
+    addLog('globalLog', 'PONG', 'sys', `Відповідь сервера: ${escapeHtml(data.timestamp)}`);
+  });
+
+  socket.on('globalAlert', (data) => {
+    addLog('globalLog', 'ALERT', 'alert', `<b>${escapeHtml(data.message)}</b><br><span style="color:#98a2b3">від ${escapeHtml(data.sender)} · ${escapeHtml(data.timestamp)}</span>`);
+  });
+
+  socket.on('roomJoined', (data) => {
+    addLog('roomLog', 'JOIN', 'room', `Приєднано до кімнати <b>${escapeHtml(data.roomId)}</b>`);
+  });
+
+  socket.on('roomLeft', (data) => {
+    addLog('roomLog', 'LEAVE', 'room', `Вихід з кімнати <b>${escapeHtml(data.roomId)}</b>`);
+  });
+
+  socket.on('batchDispatched', (data) => {
+    addLog('roomLog', 'DISPATCH', 'room', `<b>${escapeHtml(data.message)}</b><br>Статус: ${escapeHtml(data.status)} · Куди: ${escapeHtml(data.destination)} · Вантажівка: ${escapeHtml(data.truck)}<br><span style="color:#98a2b3">${escapeHtml(data.timestamp)}</span>`);
+  });
+
+  $('broadcastBtn').addEventListener('click', () => {
+    const message = $('broadcastInput').value.trim();
+    if (!message) return;
+    socket.emit('broadcastNotification', { message });
+    addLog('globalLog', 'SEND', 'sys', `Надіслано broadcast: <b>${escapeHtml(message)}</b>`);
+  });
+
+  $('pingBtn').addEventListener('click', () => socket.emit('ping'));
+
+  $('joinBtn').addEventListener('click', () => {
+    const roomId = $('roomInput').value.trim();
+    if (roomId) socket.emit('joinRoom', { roomId });
+  });
+
+  $('leaveBtn').addEventListener('click', () => {
+    const roomId = $('roomInput').value.trim();
+    if (roomId) socket.emit('leaveRoom', { roomId });
+  });
+
+  $('dispatchBtn').addEventListener('click', async () => {
+    const batchId = $('roomInput').value.trim().replace(/^shipment_/, '');
+    const truck = $('truckInput').value.trim();
+    try {
+      const res = await fetch('/notifications/dispatch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ batchId, status: 'DISPATCHED', truck }),
+      });
+      const data = await res.json();
+      addLog('roomLog', 'REST', 'sys', `POST /notifications/dispatch → <b>${res.status}</b> · отримувачів: ${data.recipients}`);
+    } catch (error) {
+      addLog('roomLog', 'ERROR', 'sys', escapeHtml(error.message));
+    }
+  });
+
+  const stream = new EventSource('/notifications/events/stream');
+  stream.onmessage = (event) => {
+    const message = JSON.parse(event.data);
+    $('connections').textContent = message.activeConnections;
+    $('dispatched').textContent = message.dispatchedBatches;
+    $('uptime').textContent = message.uptimeSeconds;
+    $('lastSse').textContent = new Date(message.serverTime).toLocaleTimeString('uk-UA', { hour12: false });
+    addLog('sseLog', 'SSE', 'sse', `id=${escapeHtml(event.lastEventId)} · сокетів: ${message.activeConnections} · партій: ${message.dispatchedBatches} · ${escapeHtml(message.serverTime)}`);
+  };
+  stream.onerror = () => addLog('sseLog', 'SSE', 'sys', 'Потік перепідключається…');
+</script>
+</body>
+</html>
